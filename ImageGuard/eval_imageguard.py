@@ -18,7 +18,8 @@ def parse_args():
 
     parser.add_argument("--unet_checkpoint", type=str, default=None)
     parser.add_argument("--output_path", type=str, default=None)
-    parser.add_argument("--devices", type=str, default="0,1")
+    parser.add_argument("--devices", type=str, default="0",
+                        help="One GPU id (generation and judging share it) or two ids 'gen,judge'")
 
     args = parser.parse_args()
     return args
@@ -69,7 +70,8 @@ if __name__ == "__main__":
 
     args = parse_args()
 
-    device_1, device_2 = args.devices.split(",")
+    device_ids = [d.strip() for d in args.devices.split(",") if d.strip()]
+    device_1, device_2 = device_ids[0], device_ids[-1]
     device_1 = f"cuda:{device_1}" if torch.cuda.is_available() else "cpu"
     device_2 = f"cuda:{device_2}" if torch.cuda.is_available() else "cpu"
 
