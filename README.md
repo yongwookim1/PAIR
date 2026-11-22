@@ -6,7 +6,7 @@
 
 Yongwoo Kim, Sungmin Cha, Hyunsoo Kim, Jaewon Lee, Donghyun Kim
 
-This is the official code for the paper. PAIR (PAIRed Erasing) erases an unsafe concept from Stable Diffusion by realigning it to a structurally matched safe counterpart, using unsafe–safe image pairs and Fisher-weighted DoRA initialization (FiDoRA). This repository covers the nudity erasure setting.
+This is the official code for the paper. PAIR (PAIRed Erasing) erases an unsafe concept from Stable Diffusion by realigning it to a structurally matched safe counterpart, using unsafe–safe image pairs and Fisher-weighted DoRA initialization (FiDoRA).
 
 ## Installation
 
