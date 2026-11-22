@@ -1,4 +1,4 @@
-# Consistency-Preserving Concept Erasure via Unsafe–Safe Pairing and Directional Fisher-weighted Adaptation (NeurIPS 2026)
+# Consistency-Preserving Concept Erasure via Unsafe–Safe Pairing and Directional Fisher-Weighted Adaptation (NeurIPS 2026)
 
 [![NeurIPS 2026](https://img.shields.io/badge/NeurIPS-2026-4b44ce.svg)](https://neurips.cc/virtual/2026/poster/151483)
 [![arXiv](https://img.shields.io/badge/arXiv-2602.05339-b31b1b.svg)](https://arxiv.org/abs/2602.05339)
@@ -146,7 +146,7 @@ If you find this work useful, please cite:
 
 ```bibtex
 @inproceedings{kim2026pair,
-  title     = {Consistency-Preserving Concept Erasure via Unsafe--Safe Pairing and Directional Fisher-weighted Adaptation},
+  title     = {Consistency-Preserving Concept Erasure via Unsafe--Safe Pairing and Directional Fisher-Weighted Adaptation},
   author    = {Kim, Yongwoo and Cha, Sungmin and Kim, Hyunsoo and Lee, Jaewon and Kim, Donghyun},
   booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
   year      = {2026}
