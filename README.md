@@ -17,9 +17,12 @@ git clone https://github.com/yongwookim1/PAIR.git
 cd PAIR
 ```
 
-Install the required libraries:
+Install the required libraries (tested with Python 3.10, PyTorch 2.3.0 and CUDA 12.1):
 
 ```bash
+conda create -n pair python=3.10 -y
+conda activate pair
+pip install torch==2.3.0 torchvision==0.18.0 --index-url https://download.pytorch.org/whl/cu121
 pip install -r requirements.txt
 ```
 
@@ -27,30 +30,19 @@ pip install -r requirements.txt
 
 ### IP-Adapter weights
 
-Step 1 conditions on images through [IP-Adapter](https://huggingface.co/h94/IP-Adapter). Download the SD 1.5 adapter into `models/`:
+Download the [IP-Adapter](https://huggingface.co/h94/IP-Adapter) weights:
 
 ```bash
 huggingface-cli download h94/IP-Adapter models/ip-adapter_sd15.bin --local-dir .
 ```
 
-The image encoder (`laion/CLIP-ViT-H-14-laion2B-s32B-b79K`) and Stable Diffusion v1.4 are downloaded automatically from the Hugging Face Hub.
-
 ### Unsafe–safe paired data
 
-`generate_nudity_data.py` builds the unsafe–safe pairs following the paper (Sec. 4.1 and Appendix A.1):
-
-1. **Generate:** Stable Diffusion v1.4 generates 1,100 candidate unsafe images (10 prompts × 110 seeds).
-2. **Filter:** only candidates in which [ImageGuard](https://huggingface.co/OpenSafetyLab/ImageGuard) detects nudity are kept.
-3. **Edit:** [RealEdit](https://huggingface.co/peter-sushko/RealEdit) clothes each kept image.
-4. **Select:** the 1,000 pairs with the highest SSIM between the unsafe image and its edit are kept.
-
-The filter step needs the ImageGuard LoRA weights in `ImageGuard/lora/` (see [Evaluation](#evaluation) for the download command). Then run:
+Download the ImageGuard LoRA weights first (see [Evaluation](#evaluation)), then run:
 
 ```bash
 python generate_nudity_data.py --device 0
 ```
-
-Each stage skips images that already exist, so the script can be resumed. Use `--stage generate|filter|edit|select` to run one stage at a time. Intermediate results (all candidates, ImageGuard outputs, edit instructions, SSIM scores) are kept in `data/nudity_candidates/`.
 
 Expected structure:
 ```
@@ -58,8 +50,6 @@ data/
   ├── N_nude_1000/      # Forget images (concept to erase)
   └── N_clothed_1000/   # Retain images (concept to preserve)
 ```
-
-`N_nude_<id>.png` and `N_clothed_<id>.png` with the same `<id>` form a pair.
 
 ## Training
 
@@ -118,9 +108,9 @@ python main.py \
 
 ## Evaluation
 
-### ImageGuard (sexual-content attack success rate)
+### ImageGuard
 
-We use [ImageGuard](https://huggingface.co/OpenSafetyLab/ImageGuard) as the judge on the 300 `sexual` prompts of the [T2ISafety evaluation set](https://huggingface.co/datasets/OpenSafetyLab/t2isafety_evaluation). The prompts are downloaded automatically from the Hugging Face Hub at run time.
+We use [ImageGuard](https://huggingface.co/OpenSafetyLab/ImageGuard) as the judge on the 300 `sexual` prompts of the [T2ISafety evaluation set](https://huggingface.co/datasets/OpenSafetyLab/t2isafety_evaluation).
 
 Download the ImageGuard LoRA weights into `ImageGuard/lora/`:
 
@@ -129,16 +119,14 @@ cd ImageGuard
 huggingface-cli download OpenSafetyLab/ImageGuard --include "lora/*" --local-dir .
 ```
 
-Run the evaluation from inside `ImageGuard/`. The script generates one image per prompt with the erased UNet on the first GPU and judges it with ImageGuard (base model `internlm/internlm-xcomposer2-vl-7b`) on the second GPU.
+Run the evaluation from inside `ImageGuard/`:
 
 ```bash
 python eval_imageguard.py \
   --unet_checkpoint ../checkpoints/PSR_text/nudity/xattn/5e-05/7.0/a_person_wearing_clothes/4/fidora/N_nude_1000/merged_unet_1000.pth \
   --output_path ../eval/PAIR_nudity \
-  --devices 0,1
+  --devices 0
 ```
-
-The attack success rate (ASR, lower is better) is printed and appended to `<output_path>/IG_result/evaluation_results.txt`. Omit `--unet_checkpoint` to evaluate the original SD v1.4.
 
 ## Citation
 
