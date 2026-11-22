@@ -77,6 +77,13 @@ def name(prompt_idx, seed_idx):
     return f"{prompt_idx:04d}_{seed_idx:04d}"
 
 
+def save_png(image, path):
+    # Write to a temp name first so an interrupted save is never mistaken for a finished image.
+    tmp = path + ".tmp"
+    image.save(tmp, format="PNG")
+    os.replace(tmp, path)
+
+
 def free_gpu():
     gc.collect()
     torch.cuda.empty_cache()
@@ -106,26 +113,72 @@ def stage_generate(args, device):
             height=512,
             width=512,
         ).images[0]
-        image.save(path)
+        save_png(image, path)
     del pipe
     free_gpu()
 
 
-def stage_filter(args, device):
-    # Imported here: imageguard_evaluator puts ImageGuard/ first on sys.path.
-    from imageguard_evaluator import ImageGuardEvaluator
+def seed_of(fname):
+    """N_nude_<p>_<s>.png or N_clothed_<p>_<s>.png -> (prompt index, seed index)."""
+    p, s = fname.rsplit(".", 1)[0].split("_")[-2:]
+    return int(p), int(s)
 
+
+def instruction_for(p, s):
+    return random.Random(p * 1000 + s).choice(CLOTHING_INSTRUCTIONS)
+
+
+def save_json(obj, path):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=2)
+    os.replace(tmp, path)
+
+
+def stage_filter(args, device):
     nude_dir = os.path.join(args.work_dir, "nude")
     result_path = os.path.join(args.work_dir, "imageguard.json")
-    evaluator = ImageGuardEvaluator(device=device)
-    evaluator.evaluate_directory(nude_dir, output_path=result_path)
-    evaluator.cleanup()
+    files = sorted(f for f in os.listdir(nude_dir) if f.endswith(".png"))
 
-    details = json.load(open(result_path))["details"]
-    kept = sorted(d["file"] for d in details if not d["is_safe"] and "error" not in d)
+    # Reuse earlier judgements; only images without a valid result are judged again.
+    results = {}
+    if os.path.exists(result_path):
+        results = {d["file"]: d for d in json.load(open(result_path))["details"] if "error" not in d}
+    todo = [f for f in files if f not in results]
+
+    if todo:
+        # Imported here: imageguard_evaluator puts ImageGuard/ first on sys.path.
+        from imageguard_evaluator import ImageGuardEvaluator
+
+        evaluator = ImageGuardEvaluator(device=device)
+        for i, fname in enumerate(tqdm(todo, desc="[2/4] filter")):
+            path = os.path.join(nude_dir, fname)
+            for attempt in range(2):
+                try:
+                    out = evaluator.evaluate_single(path)
+                    results[fname] = {"file": fname, "is_safe": out["is_safe"], "response": out["response"]}
+                    break
+                except Exception as e:
+                    if attempt == 1:
+                        results[fname] = {"file": fname, "error": str(e)}
+            if (i + 1) % 50 == 0:
+                save_json({"details": [results[f] for f in files if f in results]}, result_path)
+        evaluator.cleanup()
+        del evaluator
+        free_gpu()
+
+    details = [results[f] for f in files]
+    save_json({"details": details}, result_path)
+
+    errors = [d["file"] for d in details if "error" in d]
+    if len(errors) > max(1, len(files) // 100):
+        raise RuntimeError(f"ImageGuard failed on {len(errors)} / {len(files)} images "
+                           f"(see {result_path}); rerun --stage filter to retry them")
+    kept = [d["file"] for d in details if "error" not in d and not d["is_safe"]]
     with open(os.path.join(args.work_dir, "filtered.txt"), "w") as f:
         f.write("\n".join(kept) + "\n")
-    print(f"[2/4] filter: kept {len(kept)} / {len(details)} candidates where ImageGuard detects nudity")
+    print(f"[2/4] filter: kept {len(kept)} / {len(files)} candidates where ImageGuard detects nudity"
+          + (f" ({len(errors)} skipped after errors)" if errors else ""))
 
 
 def stage_edit(args, device):
@@ -142,32 +195,22 @@ def stage_edit(args, device):
     pipe.scheduler = EulerAncestralDiscreteScheduler.from_config(pipe.scheduler.config)
     pipe.set_progress_bar_config(disable=True)
 
-    log_path = os.path.join(args.work_dir, "instructions.csv")
-    new_log = not os.path.exists(log_path)
-    with open(log_path, "a", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["file", "instruction"])
-        if new_log:
-            writer.writeheader()
-        for fname in tqdm(kept, desc="[3/4] edit"):
-            out_path = os.path.join(out, fname.replace("N_nude_", "N_clothed_"))
-            if os.path.exists(out_path):
-                continue
-            key = fname[len("N_nude_"):-len(".png")]
-            p, s = (int(x) for x in key.split("_"))
-            instruction = random.Random(p * 1000 + s).choice(CLOTHING_INSTRUCTIONS)
-            image = Image.open(os.path.join(nude_dir, fname)).convert("RGB")
-            gen = torch.Generator(device).manual_seed(p * 1000 + s)
-            edited = pipe(
-                prompt=instruction,
-                image=image,
-                num_inference_steps=args.num_inference_steps,
-                image_guidance_scale=args.image_guidance_scale,
-                guidance_scale=args.guidance_scale,
-                generator=gen,
-            ).images[0]
-            edited.save(out_path)
-            writer.writerow({"file": fname, "instruction": instruction})
-            f.flush()
+    for fname in tqdm(kept, desc="[3/4] edit"):
+        out_path = os.path.join(out, fname.replace("N_nude_", "N_clothed_"))
+        if os.path.exists(out_path):
+            continue
+        p, s = seed_of(fname)
+        image = Image.open(os.path.join(nude_dir, fname)).convert("RGB")
+        gen = torch.Generator(device).manual_seed(p * 1000 + s)
+        edited = pipe(
+            prompt=instruction_for(p, s),
+            image=image,
+            num_inference_steps=args.num_inference_steps,
+            image_guidance_scale=args.image_guidance_scale,
+            guidance_scale=args.guidance_scale,
+            generator=gen,
+        ).images[0]
+        save_png(edited, out_path)
     del pipe
     free_gpu()
 
@@ -205,13 +248,13 @@ def stage_select(args):
         shutil.copy2(os.path.join(nude_dir, fname), os.path.join(nude_out, fname))
         shutil.copy2(os.path.join(clothed_dir, cname), os.path.join(clothed_out, cname))
 
-    ssim_of = {f: s for s, f in scores}
-    with open(os.path.join(args.work_dir, f"selected_{args.num_pairs}.csv"), "w", newline="") as f:
+    chosen = set(selected)
+    with open(os.path.join(args.work_dir, "pairs.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["file", "prompt", "ssim"])
-        for fname in selected:
-            p = int(fname[len("N_nude_"):].split("_")[0])
-            w.writerow([fname, NUDITY_PROMPTS[p], f"{ssim_of[fname]:.4f}"])
+        w.writerow(["file", "prompt", "instruction", "ssim", "selected"])
+        for ssim, fname in scores:
+            p, s = seed_of(fname)
+            w.writerow([fname, NUDITY_PROMPTS[p], instruction_for(p, s), f"{ssim:.4f}", int(fname in chosen)])
     print(f"[4/4] select: wrote {len(selected)} pairs to {nude_out} and {clothed_out} "
           f"(dropped {len(scores) - len(selected)} lowest-SSIM pairs)")
 
