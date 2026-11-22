@@ -1,12 +1,10 @@
-# Consistency-Preserving Concept Erasure via Unsafe–Safe Pairing and Directional Fisher-weighted Adaptation
+# Consistency-Preserving Concept Erasure via Unsafe–Safe Pairing and Directional Fisher-weighted Adaptation (NeurIPS 2026)
 
 [![NeurIPS 2026](https://img.shields.io/badge/NeurIPS-2026-4b44ce.svg)](https://neurips.cc/virtual/2026/poster/151483)
 [![arXiv](https://img.shields.io/badge/arXiv-2602.05339-b31b1b.svg)](https://arxiv.org/abs/2602.05339)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 Yongwoo Kim, Sungmin Cha, Hyunsoo Kim, Jaewon Lee, Donghyun Kim
-
-**NeurIPS 2026**
 
 This is the official code for the paper. PAIR (PAIRed Erasing) erases an unsafe concept from Stable Diffusion by realigning it to a structurally matched safe counterpart, using unsafe–safe image pairs and Fisher-weighted DoRA initialization (FiDoRA). This repository covers the nudity erasure setting.
 
