@@ -1,10 +1,8 @@
 import os
 import random
 import yaml
-import hashlib
 from tqdm import tqdm
 from PIL import Image
-import wandb
 import numpy as np
 
 import torch
@@ -37,13 +35,6 @@ def set_seed(seed):
 
 def train_PSR_text_mode(args):
     set_seed(args.seed)
-    # Initialize wandb
-    wandb.init(
-        project="concept_erasing",
-        name=f"PSR_text_{args.prompt}_{args.train_method}_rank{args.lora_rank}_{args.lr}_ng{args.negative_guidance}_rp{args.retain_prompt.replace(' ', '_')}",
-        config=vars(args),
-        mode="online"
-    )
 
     device_list = [f'cuda:{int(d.strip())}' for d in args.devices.split(',')]
     device = torch.device(device_list[0])
@@ -163,9 +154,9 @@ def train_PSR_text_mode(args):
     max_pairs = min(len(forget_image_list), len(retain_image_list))
     
     print(f"[INFO] Pre-computing forget latents...")
-    forget_latents = _precompute_latents_cached(forget_image_list[:max_pairs], vae, device)
+    forget_latents = _precompute_latents(forget_image_list[:max_pairs], vae, device)
     print(f"[INFO] Pre-computing retain latents...")
-    retain_latents = _precompute_latents_cached(retain_image_list[:max_pairs], vae, device)
+    retain_latents = _precompute_latents(retain_image_list[:max_pairs], vae, device)
 
     # ==================================================
     # Prepare fixed noise from Training Data (3 samples)
@@ -213,12 +204,10 @@ def train_PSR_text_mode(args):
         # Generate 3 images at once
         generated_images = generate_sample_image(unet, fixed_noisy_latents, forget_text_embeds, uncond_text_embeds, noise_scheduler, vae, device)
         
-        # Log to WandB and collect images
-        log_dict = {}
+        # Collect images
         collected_images = [[] for _ in range(3)]
         for i in range(3):
             img_np = generated_images[i].permute(1, 2, 0).cpu().numpy().clip(0, 1)
-            log_dict[f"sample_{i+1}"] = wandb.Image(img_np, caption=f"Iter 0 - Sample {i+1}")
             collected_images[i].append((0, img_np))
 
     # Image save interval: every 100 iterations
@@ -271,22 +260,16 @@ def train_PSR_text_mode(args):
         loss.backward()
         optimizer.step()
 
-        # Log loss to wandb
-        wandb.log({"loss": loss.item(), "iteration": idx + 1})
-
         # Generate visualization every 100 iterations
         if (idx + 1) % image_save_interval == 0:
             print(f"[Iter {idx+1}] Loss: {loss.item():.4f}")
             with torch.no_grad():
                 generated_images = generate_sample_image(unet, fixed_noisy_latents, forget_text_embeds, uncond_text_embeds, noise_scheduler, vae, device)
                 
-                # Log to WandB and collect images
-                log_dict = {}
+                # Collect images
                 for i in range(3):
                     img_np = generated_images[i].permute(1, 2, 0).cpu().numpy().clip(0, 1)
-                    log_dict[f"sample_{i+1}"] = wandb.Image(img_np, caption=f"Iter {idx+1} - Sample {i+1}")
                     collected_images[i].append((idx + 1, img_np))
-                wandb.log(log_dict)
 
         if (idx + 1) % args.save_iter == 0:
             if args.lora_init_method is not None:
@@ -299,14 +282,13 @@ def train_PSR_text_mode(args):
 
     # Create concatenated image from collected images (100, 200, ..., 2000 iterations)
     # Check if we have collected images for the first sample (assuming all samples are collected if the first is)
-    if len(collected_images[0]) >= 10:  
-        
-        # Create and log concatenated images for each sample
+    if len(collected_images[0]) >= 10:
+        # Save concatenated progress images next to the checkpoints
+        progress_dir = lora_save_path if args.lora_init_method is not None else unet_save_path
         for i in range(3):
             concatenated_image = create_concatenated_image(collected_images[i], args.prompt, sample_idx=i+1)
-            wandb.log({f"training_progress_sample_{i+1}": wandb.Image(concatenated_image)})
-
-    wandb.finish()
+            Image.fromarray((concatenated_image * 255).round().astype(np.uint8)).save(
+                os.path.join(progress_dir, f"training_progress_sample_{i+1}.png"))
 
 
 # ========================
@@ -383,7 +365,7 @@ def create_concatenated_image(collected_images, prompt, sample_idx=1):
 
     plt.tight_layout()
 
-    # Convert to numpy array for wandb
+    # Convert to numpy array
     fig.canvas.draw()
     width, height = fig.canvas.get_width_height()
     
@@ -436,31 +418,3 @@ def _precompute_latents(image_list, vae, device):
             latents_list.append(latent)
     
     return torch.cat(latents_list, dim=0)
-
-
-def _get_cache_path(image_list, cache_prefix):
-    """Generate cache file path based on image list hash"""
-    image_paths_str = ''.join(sorted(image_list))
-    hash_str = hashlib.md5(image_paths_str.encode()).hexdigest()
-    cache_dir = os.path.join("data", "latents")
-    os.makedirs(cache_dir, exist_ok=True)
-    return os.path.join(cache_dir, f"{hash_str}.pt")
-
-
-def _precompute_latents_cached(image_list, vae, device, cache_prefix="latents"):
-    """Pre-compute latents with caching support"""
-    cache_path = _get_cache_path(image_list, cache_prefix)
-    
-    if os.path.exists(cache_path):
-        print(f"[Cache] Loading cached latents from {cache_path}")
-        latents = torch.load(cache_path, map_location=device)
-        return latents
-    
-    print(f"[Cache] Computing latents (cache miss)")
-    latents = _precompute_latents(image_list, vae, device)
-    
-    torch.save(latents, cache_path)
-    print(f"[Cache] Saved latents to {cache_path}")
-    
-    return latents
-
