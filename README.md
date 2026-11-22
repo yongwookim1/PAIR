@@ -159,7 +159,12 @@ If you have any detailed questions or suggestions, feel free to email us: [yongw
 
 ## Acknowledgement
 
-This repository is built upon the great works of [ESD](https://github.com/rohitgandikota/erasing) and [Co‑Erasing](https://github.com/Ferry-Li/Co-Erasing). The `ip_adapter/` module is adapted from [IP-Adapter](https://github.com/tencent-ailab/IP-Adapter) (Apache-2.0), and the evaluation code in `ImageGuard/` from [ImageGuard](https://huggingface.co/OpenSafetyLab/ImageGuard) (Apache-2.0).
+This repository is built upon the following great works:
+
+- [ESD](https://github.com/rohitgandikota/erasing): the concept erasure framework our training code is based on.
+- [Co-Erasing](https://github.com/Ferry-Li/Co-Erasing): the image-conditioned erasure code our image conditioning step builds on.
+- [IP-Adapter](https://github.com/tencent-ailab/IP-Adapter): the `ip_adapter/` module is adapted from this work (Apache-2.0).
+- [ImageGuard](https://huggingface.co/OpenSafetyLab/ImageGuard): the evaluation code in `ImageGuard/` is adapted from this work (Apache-2.0).
 
 ## License
 
