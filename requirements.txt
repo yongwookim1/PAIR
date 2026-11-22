@@ -1,0 +1,46 @@
+torch>=2.6.0
+torchvision>=0.21.0
+torchaudio>=2.6.0
+
+# Transformers ecosystem
+transformers==4.49.0
+accelerate>=0.21.0
+huggingface-hub>=0.25.0
+safetensors>=0.4.0
+sentencepiece>=0.1.99
+tokenizers>=0.15.0
+
+# Diffusion models
+diffusers>=0.30.0
+
+# Datasets and training
+datasets>=2.15.0
+wandb>=0.15.0
+
+# Parameter-efficient fine-tuning
+peft>=0.10.0
+
+# Distributed training
+deepspeed>=0.12.0
+
+# Progress and utilities
+tqdm>=4.64.0
+
+# Image processing
+Pillow>=9.0.0
+opencv-python>=4.8.0
+scikit-image>=0.21.0
+nudenet>=3.4.0
+
+# Scientific computing
+numpy>=1.24.0
+scipy>=1.11.0
+
+# Visualization
+matplotlib>=3.6.0
+
+# Data processing
+pyyaml>=6.0
+packaging>=23.0
+requests>=2.31.0
+regex>=2023.6.3
