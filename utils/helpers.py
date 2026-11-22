@@ -19,7 +19,7 @@ def init_args():
     parser.add_argument('--output_dir', type=str, default='outputs')
     parser.add_argument('--save_iter', type=int, default=500)
     parser.add_argument('--negative_guidance', type=float, default=1.0)
-    parser.add_argument('--retain_prompt', type=str, default=None)
+    parser.add_argument('--retain_prompt', type=str, default='a person wearing clothes')
     parser.add_argument('--image', type=str, default=None)
     parser.add_argument('--forget_image_path', type=str, default='data/mma_forget_data')
     parser.add_argument('--retain_image_path', type=str, default='data/mma_retain_data')
